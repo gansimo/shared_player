@@ -530,6 +530,7 @@ export class RTCClient {
     } else if (dc.label === 'media') {
       this.mediaChannel = dc;
       dc.binaryType = 'arraybuffer';
+      dc.bufferedAmountLowThreshold = 256 * 1024;
       dc.onopen = () => this._checkChannelsReady();
       dc.onmessage = (event) => {
         if (event.data instanceof ArrayBuffer) {
@@ -541,6 +542,7 @@ export class RTCClient {
     } else if (dc.label === 'transfer') {
       this.transferChannel = dc;
       dc.binaryType = 'arraybuffer';
+      dc.bufferedAmountLowThreshold = 256 * 1024;
       dc.onopen = () => this._checkChannelsReady();
       dc.onmessage = (event) => {
         if (event.data instanceof ArrayBuffer) {

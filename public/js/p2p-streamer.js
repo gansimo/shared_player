@@ -6,9 +6,9 @@ import {
   parseRangeHeader,
 } from './protocol.js';
 
-const HIGH_WATER_MARK = 256 * 1024; // 256 KB ceiling keeps control DataChannel unstarved
-const LOW_WATER_MARK = 64 * 1024;   // 64 KB resume threshold
-const MAX_INFLIGHT_PREFETCH = 6;    // Max 1.5 MB of prefetch in flight at once
+const HIGH_WATER_MARK = 1024 * 1024; // 1 MB ceiling: high throughput without starving control
+const LOW_WATER_MARK = 256 * 1024;   // 256 KB resume threshold (matches dc.bufferedAmountLowThreshold)
+const MAX_INFLIGHT_PREFETCH = 12;    // Up to 3 MB of prefetch in flight for smooth buffering
 
 /**
  * HostFileStreamer: reads local File blocks on demand and streams them over
@@ -85,8 +85,10 @@ export class HostFileStreamer {
   }
 
   async _waitForDrain(dc, gen) {
-    while (gen === this.generation && dc.readyState === 'open' && dc.bufferedAmount > HIGH_WATER_MARK) {
+    if (dc.bufferedAmountLowThreshold !== LOW_WATER_MARK) {
       dc.bufferedAmountLowThreshold = LOW_WATER_MARK;
+    }
+    while (gen === this.generation && dc.readyState === 'open' && dc.bufferedAmount > HIGH_WATER_MARK) {
       const ok = await new Promise((resolve) => {
         let done = false;
         const finish = (val) => {
@@ -99,11 +101,16 @@ export class HostFileStreamer {
         };
         const onLow = () => finish(gen === this.generation && dc.readyState === 'open');
         const onClose = () => finish(false);
-        const timer = setTimeout(() => {
-          finish(gen === this.generation && dc.readyState === 'open');
-        }, 60);
         dc.addEventListener('bufferedamountlow', onLow);
         dc.addEventListener('close', onClose);
+        // Re-check immediately after attaching listener in case buffer already drained
+        if (dc.bufferedAmount <= LOW_WATER_MARK) {
+          finish(gen === this.generation && dc.readyState === 'open');
+          return;
+        }
+        const timer = setTimeout(() => {
+          finish(gen === this.generation && dc.readyState === 'open');
+        }, 250);
       });
       if (!ok) return false;
     }
@@ -197,7 +204,7 @@ export class HostFileStreamer {
  * Service Worker HTTP Range requests seamlessly.
  */
 export class GuestFileReceiver {
-  constructor({ sendControl, maxCacheBytes = 256 * 1024 * 1024, prefetchAheadBlocks = 16, onStats }) {
+  constructor({ sendControl, maxCacheBytes = 256 * 1024 * 1024, prefetchAheadBlocks = 32, onStats }) {
     this.sendControl = sendControl;
     this.maxCacheBlocks = Math.max(32, Math.floor(maxCacheBytes / BLOCK_SIZE));
     this.prefetchAheadBlocks = prefetchAheadBlocks;
@@ -543,8 +550,8 @@ export class GuestFileReceiver {
     const firstBlock = Math.floor(start / BLOCK_SIZE);
     const lastBlock = Math.floor(end / BLOCK_SIZE);
 
-    // Detect jump/seek and cancel obsolete prefetches on host
-    if (Math.abs(firstBlock - this.lastActiveBlock) > 8) {
+    // Detect true seek jump (>16 blocks = 4 MB) and cancel obsolete prefetches on host
+    if (Math.abs(firstBlock - this.lastActiveBlock) > 16) {
       for (const [bIdx, entry] of this.pending.entries()) {
         if (entry.priority === 'prefetch') {
           this.pending.delete(bIdx);

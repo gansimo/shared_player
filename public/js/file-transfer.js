@@ -2,10 +2,10 @@ import { CHUNK_SIZE, randomToken32 } from './protocol.js';
 
 const READ_SLICE_SIZE = 256 * 1024;    // 256 KB disk reads
 const XFER_HEADER_SIZE = 4;            // 4-byte uint32 transferToken
-const HIGH_WATER_MARK = 256 * 1024;    // Keeps control channel (chat/sync) unstarved
-const LOW_WATER_MARK = 64 * 1024;
+const HIGH_WATER_MARK = 1024 * 1024;   // 1 MB ceiling for fast transfers without starving control
+const LOW_WATER_MARK = 256 * 1024;
 const ACK_INTERVAL_BYTES = 1024 * 1024; // Receiver ACKs every 1 MB
-const MAX_UNACKED_BYTES = 6 * 1024 * 1024; // Sender pauses if >6 MB ahead of receiver disk write
+const MAX_UNACKED_BYTES = 8 * 1024 * 1024; // Sender pauses if >8 MB ahead of receiver disk write
 
 function buildContentDisposition(fileName) {
   const safeAscii = String(fileName || 'download')
@@ -466,8 +466,10 @@ export class FileTransferManager {
   // --- Sender Pump with Dual Flow Control ---
 
   async _waitForDcDrain(dc, xfer) {
-    while (!xfer.cancelled && this.active === xfer && dc.readyState === 'open' && dc.bufferedAmount > HIGH_WATER_MARK) {
+    if (dc.bufferedAmountLowThreshold !== LOW_WATER_MARK) {
       dc.bufferedAmountLowThreshold = LOW_WATER_MARK;
+    }
+    while (!xfer.cancelled && this.active === xfer && dc.readyState === 'open' && dc.bufferedAmount > HIGH_WATER_MARK) {
       const ok = await new Promise((resolve) => {
         let done = false;
         const finish = (v) => {
@@ -480,9 +482,13 @@ export class FileTransferManager {
         };
         const onLow = () => finish(!xfer.cancelled && dc.readyState === 'open');
         const onClose = () => finish(false);
-        const timer = setTimeout(() => finish(!xfer.cancelled && dc.readyState === 'open'), 60);
         dc.addEventListener('bufferedamountlow', onLow);
         dc.addEventListener('close', onClose);
+        if (dc.bufferedAmount <= LOW_WATER_MARK) {
+          finish(!xfer.cancelled && dc.readyState === 'open');
+          return;
+        }
+        const timer = setTimeout(() => finish(!xfer.cancelled && dc.readyState === 'open'), 250);
       });
       if (!ok) return false;
     }
