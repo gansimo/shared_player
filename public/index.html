@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SyncWatch — Shared Video Player</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- LOBBY VIEW -->
+  <main id="lobbyView" class="lobby">
+    <div class="lobby-card">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.14v14l11-7-11-7z"/>
+          </svg>
+        </div>
+        <div>
+          <h1>SyncWatch</h1>
+          <p class="subtitle">Watch together directly peer-to-peer</p>
+        </div>
+      </div>
+
+      <section class="panel name-panel">
+        <label for="displayNameInput" class="field-label">Your name (optional, for chat)</label>
+        <input
+          id="displayNameInput"
+          type="text"
+          placeholder="e.g. Alex"
+          maxlength="24"
+          autocomplete="nickname"
+        />
+      </section>
+
+      <!-- Shown prominently when opened via an invite link (?room=XXXX) -->
+      <section id="inviteBanner" class="panel invite-panel hidden">
+        <p class="panel-label">You were invited to a room</p>
+        <div class="invite-code-display" id="inviteCodeDisplay">------</div>
+        <button id="btnJoinInvited" class="btn btn-primary btn-full">Join Room</button>
+        <button id="btnDismissInvite" class="btn btn-ghost btn-sm btn-full">Or create your own room</button>
+      </section>
+
+      <div id="standardLobby">
+        <section class="panel">
+          <h2>Host a video</h2>
+          <p class="hint">Stream directly to your friend, or sync local copies if you both already have the file.</p>
+          <button id="btnCreateRoom" class="btn btn-primary btn-full">Create Room</button>
+        </section>
+
+        <div class="divider"><span>or</span></div>
+
+        <section class="panel">
+          <h2>Join a friend</h2>
+          <form id="joinForm" class="join-row">
+            <input
+              id="roomCodeInput"
+              type="text"
+              placeholder="Room code (e.g. A7K9P2)"
+              maxlength="12"
+              autocomplete="off"
+              spellcheck="false"
+              required
+            />
+            <button id="btnJoinRoom" type="submit" class="btn btn-secondary">Join</button>
+          </form>
+        </section>
+      </div>
+
+      <p id="lobbyError" class="error-text hidden" role="alert"></p>
+      <p id="swNotice" class="notice-text hidden"></p>
+    </div>
+  </main>
+
+  <!-- THEATER VIEW -->
+  <div id="theaterView" class="theater hidden">
+    <!-- Top Bar -->
+    <header id="topBar" class="top-bar">
+      <div class="top-left">
+        <div class="room-pill">
+          <span class="status-dot" id="connDot"></span>
+          <span id="roomCodeBadge" class="code-mono">------</span>
+          <button id="btnCopyLink" class="btn btn-ghost btn-xs" title="Copy invite link">Copy Link</button>
+        </div>
+        <span id="connStatusText" class="meta-text">Waiting for friend...</span>
+      </div>
+
+      <div class="top-center">
+        <span id="videoTitle" class="video-title">No video loaded</span>
+      </div>
+
+      <div class="top-right">
+        <span id="transferStats" class="meta-text hidden"></span>
+        <select id="streamModeSelect" class="select-compact hidden" title="Streaming mode">
+          <option value="hybrid">Original Quality (P2P)</option>
+          <option value="local">Both Have File (Sync Only)</option>
+          <option value="live">Live Stream (Adaptive)</option>
+        </select>
+        <button id="btnPickVideo" class="btn btn-secondary btn-xs hidden">Load Video</button>
+        <button id="btnShareScreen" class="btn btn-secondary btn-xs hidden" title="Share your screen (mutually exclusive with movie)">Share Screen</button>
+        <button id="btnSendFile" class="btn btn-secondary btn-xs hidden" title="Send your loaded video file to your friend">Send File</button>
+        <button id="btnDownloadFile" class="btn btn-secondary btn-xs hidden" title="Download the host's video file to your device">Download</button>
+        <button id="btnPickSub" class="btn btn-ghost btn-xs hidden" title="Load .srt or .vtt subtitles">Subtitles</button>
+        <button id="btnLeaveRoom" class="btn btn-ghost btn-xs">Leave</button>
+      </div>
+    </header>
+
+    <!-- Hidden File Inputs -->
+    <input id="videoFileInput" type="file" accept="video/*,.mkv,.mp4,.webm,.mov,.m4v" class="hidden" />
+    <input id="subFileInput" type="file" accept=".srt,.vtt" class="hidden" />
+
+    <!-- Video Stage -->
+    <div id="stage" class="stage">
+      <video id="movieVideo" playsinline preload="metadata"></video>
+
+      <!-- Empty State / Dropzone -->
+      <div id="emptyState" class="overlay-card">
+        <div id="hostDropzone" class="dropzone hidden">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <h3>Drop a video file here</h3>
+          <p id="hostDropHint" class="hint">Or click to select from your device (MP4, WebM, MOV, MKV).<br/>Share the room link above so your friend can join.</p>
+          <div class="dropzone-actions">
+            <button id="btnDropPick" class="btn btn-primary">Choose Video File</button>
+            <button id="btnCopyLinkEmpty" class="btn btn-secondary">Copy Invite Link</button>
+          </div>
+        </div>
+
+        <div id="guestLocalDropzone" class="dropzone hidden">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <h3>Both Have File (Sync Only)</h3>
+          <p id="guestLocalHint" class="hint">Select your local copy of the video. Only playback commands will be sent over the network.</p>
+          <div class="dropzone-actions">
+            <button id="btnGuestDropPick" class="btn btn-primary">Choose Local Video</button>
+          </div>
+        </div>
+
+        <div id="guestWaiting" class="guest-waiting hidden">
+          <div class="spinner" aria-hidden="true"></div>
+          <h3 id="guestWaitTitle">Connecting to host...</h3>
+          <p id="guestWaitHint" class="hint">Once connected, playback starts here automatically.</p>
+        </div>
+      </div>
+
+      <!-- Autoplay Unblock Overlay -->
+      <div id="autoplayOverlay" class="overlay-card hidden">
+        <div class="prompt-box">
+          <h3>Click to start synced playback</h3>
+          <p class="hint">Your browser requires one click before playing audio.</p>
+          <button id="btnUnlockAutoplay" class="btn btn-primary">Start Watching</button>
+        </div>
+      </div>
+
+      <!-- Subtle Sync / Buffering Pill -->
+      <div id="centerPill" class="center-pill hidden">Buffering...</div>
+
+      <!-- File Transfer Banner (Offer / Upload / Download Progress) -->
+      <div id="transferBanner" class="transfer-banner hidden" role="status" aria-live="polite">
+        <div class="transfer-top">
+          <span id="transferTitle" class="transfer-title">Transferring...</span>
+          <div id="transferOfferActions" class="transfer-actions hidden">
+            <button id="btnAcceptTransfer" class="btn btn-primary btn-xs">Download</button>
+            <button id="btnDeclineTransfer" class="btn btn-ghost btn-xs">Decline</button>
+          </div>
+          <div id="transferActiveActions" class="transfer-actions hidden">
+            <button id="btnCancelTransfer" class="btn btn-ghost btn-xs">Cancel</button>
+          </div>
+        </div>
+        <div id="transferBarWrap" class="transfer-bar-wrap hidden">
+          <div class="transfer-track">
+            <div id="transferProgressFill" class="transfer-fill"></div>
+          </div>
+          <div id="transferMeta" class="transfer-meta">0%</div>
+        </div>
+      </div>
+
+      <!-- Floating Video Call Panel -->
+      <aside id="callPanel" class="call-panel">
+        <div id="callDragHandle" class="call-header">
+          <span class="call-title">Call</span>
+          <div class="call-header-actions">
+            <span id="remoteMicBadge" class="badge-muted hidden" title="Peer microphone off">Mic off</span>
+            <button id="btnCollapseCall" class="icon-btn-sm" title="Collapse call video" aria-label="Collapse call panel">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="callMediaArea" class="call-media">
+          <div id="remoteCamSlot" class="cam-slot cam-remote" title="Click to switch main camera">
+            <video id="remoteCallVideo" autoplay playsinline></video>
+            <div id="remoteCallPlaceholder" class="call-placeholder">
+              <span id="remoteCallLabel">Peer camera off</span>
+            </div>
+          </div>
+          <div id="localCamSlot" class="cam-slot cam-local hidden" title="Click to switch main camera">
+            <video id="localCallVideo" autoplay muted playsinline></video>
+          </div>
+        </div>
+
+        <div class="call-controls">
+          <button id="btnToggleMic" class="call-btn" title="Toggle microphone" aria-pressed="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+            <span>Mic</span>
+          </button>
+          <button id="btnToggleCam" class="call-btn" title="Toggle camera" aria-pressed="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="23 7 16 12 23 17 23 7"/>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+            </svg>
+            <span>Cam</span>
+          </button>
+          <div class="call-vol" title="Call volume">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+            <input id="callVolumeSlider" type="range" min="0" max="1" step="0.05" value="1" aria-label="Call volume" />
+          </div>
+        </div>
+        <div id="callResizeNW" class="call-resize-handle call-resize-nw" title="Drag to resize"></div>
+        <div id="callResizeSE" class="call-resize-handle call-resize-se" title="Drag to resize"></div>
+      </aside>
+
+      <!-- Live Chat Panel -->
+      <aside id="chatPanel" class="chat-panel hidden" aria-label="Chat">
+        <div class="chat-header">
+          <span class="chat-title">Chat</span>
+          <button id="btnCloseChat" class="icon-btn-sm" title="Close chat" aria-label="Close chat">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="chatMessages" class="chat-messages" role="log" aria-live="polite">
+          <div class="chat-empty" id="chatEmpty">No messages yet. Say hi while watching!</div>
+        </div>
+
+        <form id="chatForm" class="chat-form">
+          <input
+            id="chatInput"
+            type="text"
+            placeholder="Write a message..."
+            maxlength="500"
+            autocomplete="off"
+          />
+          <button id="btnSendChat" type="submit" class="btn btn-primary btn-xs">Send</button>
+        </form>
+      </aside>
+    </div>
+
+    <!-- Bottom Playback Control Bar -->
+    <footer id="controlsBar" class="controls-bar">
+      <div id="seekContainer" class="seek-container" role="slider" aria-label="Seek video" tabindex="0">
+        <div class="seek-track">
+          <div id="seekBuffered" class="seek-buffered"></div>
+          <div id="seekProgress" class="seek-progress"></div>
+        </div>
+        <div id="seekThumb" class="seek-thumb"></div>
+        <div id="seekTooltip" class="seek-tooltip hidden">0:00</div>
+      </div>
+
+      <div class="controls-row">
+        <div class="controls-left">
+          <button id="btnPlayPause" class="icon-btn" title="Play / Pause (Space)" aria-label="Play or pause">
+            <svg id="iconPlay" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5.14v14l11-7-11-7z"/>
+            </svg>
+            <svg id="iconPause" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1"/>
+              <rect x="14" y="4" width="4" height="16" rx="1"/>
+            </svg>
+          </button>
+          <button id="btnBack10" class="icon-btn" title="Back 10s (Left arrow)" aria-label="Rewind 10 seconds">-10s</button>
+          <button id="btnFwd10" class="icon-btn" title="Forward 10s (Right arrow)" aria-label="Forward 10 seconds">+10s</button>
+
+          <span id="timeDisplay" class="time-display">0:00 / 0:00</span>
+
+          <div class="vol-group">
+            <button id="btnMuteMovie" class="icon-btn" title="Mute movie (M)" aria-label="Mute movie">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path id="volWave" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              </svg>
+            </button>
+            <input id="movieVolumeSlider" type="range" min="0" max="1" step="0.02" value="1" aria-label="Movie volume" />
+          </div>
+        </div>
+
+        <div class="controls-right">
+          <span id="syncBadge" class="sync-badge">Idle</span>
+          <button id="btnSubToggle" class="icon-btn hidden" title="Toggle subtitles (C)">CC</button>
+          <select id="rateSelect" class="select-compact" title="Playback speed">
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2x</option>
+          </select>
+          <button id="btnToggleChat" class="icon-btn chat-toggle-btn" title="Toggle chat (T)">
+            <span>Chat</span>
+            <span id="chatUnreadBadge" class="unread-badge hidden">0</span>
+          </button>
+          <button id="btnToggleCallPanel" class="icon-btn" title="Show/hide call panel">Call</button>
+          <button id="btnFullscreen" class="icon-btn" title="Fullscreen (F)" aria-label="Toggle fullscreen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="15 3 21 3 21 9"/>
+              <polyline points="9 21 3 21 3 15"/>
+              <line x1="21" y1="3" x2="14" y2="10"/>
+              <line x1="3" y1="21" x2="10" y2="14"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "syncwatch",
+  "version": "1.0.0",
+  "description": "Peer-to-peer synchronized video player with progressive file streaming and video call",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/e2e.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}
